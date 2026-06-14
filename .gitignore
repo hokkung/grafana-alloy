@@ -1,0 +1,7 @@
+# Local observability stack
+.DS_Store
+*.log
+
+# Keep config files; ignore only generated data volumes (Docker manages volumes,
+# but any bind-mounted runtime data goes here).
+data/

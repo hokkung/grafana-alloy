@@ -1,0 +1,82 @@
+// ===========================================================================
+// Grafana Alloy - local observability collector
+// Receives OTLP (metrics + logs + traces) and routes to Prometheus / Loki / Tempo
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// OTLP receiver - accepts telemetry from the demo app (and anything else
+// pushing to localhost:4317 / 4318)
+// ---------------------------------------------------------------------------
+otelcol.receiver.otlp "default" {
+  grpc { endpoint = "0.0.0.0:4317" }
+  http { endpoint = "0.0.0.0:4318" }
+
+  output {
+    metrics = [otelcol.processor.batch.default.input]
+    logs    = [otelcol.processor.batch.default.input]
+    traces  = [otelcol.processor.batch.default.input]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Batch processor - batches telemetry before export (efficiency)
+// ---------------------------------------------------------------------------
+otelcol.processor.batch "default" {
+  timeout = "2s"
+  send_batch_size = 1024
+
+  output {
+    metrics = [
+      otelcol.exporter.prometheus.default.input,
+    ]
+    logs = [
+      otelcol.exporter.loki.default.input,
+    ]
+    traces = [
+      otelcol.exporter.otlphttp.tempo.input,
+    ]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Metrics -> Prometheus  (convert OTLP metrics to Prometheus remote_write)
+// ---------------------------------------------------------------------------
+otelcol.exporter.prometheus "default" {
+  forward_to = [prometheus.remote_write.default.receiver]
+}
+
+prometheus.remote_write "default" {
+  endpoint { url = "http://prometheus:9090/api/v1/write" }
+}
+
+// ---------------------------------------------------------------------------
+// Logs -> Loki  (convert OTLP logs and push to Loki)
+// ---------------------------------------------------------------------------
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+otelcol.exporter.loki "default" {
+  forward_to = [loki.write.default.receiver]
+}
+
+// ---------------------------------------------------------------------------
+// Traces -> Tempo  (OTLP/HTTP on Tempo's OTLP receiver)
+// ---------------------------------------------------------------------------
+otelcol.exporter.otlphttp "tempo" {
+  client {
+    endpoint = "http://tempo:4318"
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Self-metrics: scrape Alloy and ship to Prometheus as a regular target.
+// ---------------------------------------------------------------------------
+prometheus.exporter.self "alloy_self" {}
+
+prometheus.scrape "alloy_self" {
+  targets = prometheus.exporter.self.alloy_self.targets
+  forward_to = [prometheus.remote_write.default.receiver]
+}

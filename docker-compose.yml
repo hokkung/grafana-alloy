@@ -1,0 +1,133 @@
+services:
+  # ---------------------------------------------------------------------------
+  # Grafana Alloy - central collector (metrics + logs + traces)
+  # ---------------------------------------------------------------------------
+  alloy:
+    image: grafana/alloy:latest
+    container_name: alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - --stability.level=generally-available
+      - /etc/alloy/config.alloy
+    ports:
+      - "12345:12345" # Alloy UI
+      - "4317:4317" # OTLP gRPC  (apps on your laptop can push here)
+      - "4318:4318" # OTLP HTTP
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    networks:
+      - obs
+
+  # ---------------------------------------------------------------------------
+  # Prometheus - metrics storage (accepts remote_write)
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+      - --web.enable-remote-write-receiver
+      - --enable-feature=otlp-write-receiver
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - obs
+
+  # ---------------------------------------------------------------------------
+  # Loki - logs storage (native OTLP ingest)
+  # ---------------------------------------------------------------------------
+  loki:
+    image: grafana/loki:latest
+    container_name: loki
+    command:
+      - -config.file=/etc/loki/loki-config.yml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki_data:/loki
+    networks:
+      - obs
+
+  # ---------------------------------------------------------------------------
+  # Tempo - traces storage (OTLP ingest on internal network)
+  # ---------------------------------------------------------------------------
+  tempo:
+    image: grafana/tempo:latest
+    container_name: tempo
+    command:
+      - -config.file=/etc/tempo/tempo.yml
+    ports:
+      - "3200:3200" # Tempo UI (4317/4318 internal only)
+    volumes:
+      - ./tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempo_data:/var/tempo
+    networks:
+      - obs
+
+  # ---------------------------------------------------------------------------
+  # Grafana - visualization (auto-provisioned datasources + dashboards)
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    networks:
+      - obs
+
+  # ---------------------------------------------------------------------------
+  # Demo app - Flask + OpenTelemetry (emits metrics + logs + traces)
+  # ---------------------------------------------------------------------------
+  demo-app:
+    build: ./demo-app
+    container_name: demo-app
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
+      - OTEL_SERVICE_NAME=demo-app
+      # Internal loopback used by the background traffic generator (runs in-container)
+      - DEMO_APP_URL=http://127.0.0.1:5000
+    ports:
+      - "8080:5000" # host:container — avoids macOS AirPlay Receiver on :5000
+    depends_on:
+      - alloy
+    networks:
+      - obs
+
+networks:
+  obs:
+    driver: bridge
+
+volumes:
+  alloy_data:
+  prometheus_data:
+  loki_data:
+  tempo_data:
+  grafana_data:

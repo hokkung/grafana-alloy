@@ -1,0 +1,10 @@
+# Prometheus configuration
+# OTLP write receiver is enabled via the --enable-feature flag in docker-compose.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# No scrape configs here: Alloy scrapes itself and ships via remote_write.
+# Apps push OTLP metrics -> Alloy -> Prometheus /api/v1/otlp.
+scrape_configs: []

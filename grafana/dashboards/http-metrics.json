@@ -1,0 +1,93 @@
+{
+  "title": "HTTP Metrics",
+  "uid": "http-metrics",
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": ["observability", "metrics"],
+  "time": { "from": "now-15m", "to": "now" },
+  "refresh": "10s",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Requests per second by route",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(demo_app_requests_total[1m])) by (http.route)",
+          "legendFormat": "{{http.route}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "type": "timeseries",
+      "title": "Error rate over time",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(demo_app_errors_total[1m])) by (http.route)",
+          "legendFormat": "{{http.route}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ops" } }
+    },
+    {
+      "type": "bargauge",
+      "title": "Total errors by route",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "sum(increase(demo_app_errors_total[15m])) by (http.route)",
+          "legendFormat": "{{http.route}}",
+          "refId": "A"
+        }
+      ],
+      "options": { "displayMode": "gradient", "orientation": "horizontal" }
+    },
+    {
+      "type": "timeseries",
+      "title": "Latency histogram (avg per route)",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(demo_app_request_duration_seconds_sum[5m])) by (http.route) / sum(rate(demo_app_request_duration_seconds_count[5m])) by (http.route)",
+          "legendFormat": "{{http.route}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "type": "heatmap",
+      "title": "Request duration distribution",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 23 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(demo_app_request_duration_seconds_bucket[5m])) by (le)",
+          "format": "heatmap",
+          "legendFormat": "{{le}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "calculate": false,
+        "calculation": {},
+        "cellGap": 1,
+        "color": {
+          "scheme": "Spectral",
+          "mode": "scheme",
+          "fill": "dark-orange",
+          "reverse": true
+        },
+        "yAxis": { "unit": "s" }
+      }
+    }
+  ]
+}
